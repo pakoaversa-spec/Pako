@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeEat PRO - Autocomplete e Navigazione Corretta</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        /* --- DESIGN IN STILE DARK & WHITE --- */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Arial, sans-serif;
+        }
+
+        body {
+            background-color: #f4f6f9;
+            color: #111;
+            padding-bottom: 50px;
+        }
+
+        /* Nav Bar Nera */
+        nav {
+            background-color: #111111;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 999;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        nav .logo {
+            color: #ffffff;
+            font-weight: bold;
+            font-size: 1.4rem;
+            cursor: pointer;
+        }
+
+        nav .nav-links {
+            display: flex;
+            gap: 15px;
+        }
+
+        nav a {
+            color: #aaaaaa;
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+
+        nav a:hover, nav a.active {
+            color: #ffffff;
+        }
+
+        .main-container {
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 0 15px;
+        }
+
+        /* Cambiato il sistema di gestione delle sezioni per evitare sovrapposizioni */
+        .page-section {
+            display: none; 
+        }
+
+        .active-section {
+            display: block !important;
+        }
+
+        .info-card {
+            background: #ffffff;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+
+        h2 {
+            color: #111;
+            margin-bottom: 12px;
+            font-size: 1.5rem;
+            border-bottom: 2px solid #f0f0f0;
+            padding-bottom: 8px;
+        }
+
+        /* Barra di Ricerca e Contenitore Suggerimenti */
+        .search-area {
+            position: relative; /* Fondamentale per l'allineamento dei suggerimenti */
+            margin-bottom: 15px;
+        }
+
+        .search-panel {
+            display: flex;
+            gap: 10px;
+        }
+
+        .search-panel input {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 1rem;
+        }
+
+        .btn-gps {
+            background-color: #111;
+            color: white;
+            border: none;
+            padding: 0 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1.2rem;
+        }
+
+        /* BOX SUGGERIMENTI (DROP-DOWN LIST) */
+        .suggestions-box {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            width: calc(100% - 54px); /* Si adatta perfettamente sotto l'input escludendo il tasto GPS */
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 0 0 8px 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 1000;
+            display: none; /* Nascosto di base, appare quando scrivi */
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .suggestion-item {
+            padding: 12px;
+            cursor: pointer;
+            border-bottom: 1px solid #f0f0f0;
+            font-size: 0.95rem;
+        }
+
+        .suggestion-item:last-child {
+            border-bottom: none;
+        }
+
+        .suggestion-item:hover {
+            background-color: #f4f6f9;
+            color: #007bff;
+        }
+
+        #map {
+            height: 350px;
+            width: 100%;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            margin-bottom: 25px;
+            z-index: 1;
+        }
+
+        /* Area Filtri Nera */
+        .menu-box {
+            background: #ffffff;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            display: none;
+            margin-top: 20px;
+        }
+
+        .filter-container-dark {
+            background: #111111;
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin: 15px 0;
+        }
+
+        .filter-container-dark p {
+            margin-bottom: 12px;
+            font-weight: bold;
+            font-size: 0.95rem;
+        }
+
+        .checkbox-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 10px;
+        }
+
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+        }
+
+        .checkbox-label input {
+            width: 18px;
+            height: 18px;
+            accent-color: #28a745;
+        }
+
+        /* Piatti */
+        .piatto {
+            background: #fafafa;
+            border-left: 4px solid #111;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+        }
+
+        .piatto-header {
+            display: flex;
+            justify-content: space-between;
+            font-weight: bold;
+        }
+
+        .piatto-allergene {
+            font-size: 0.85rem;
+            color: #d9534f;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <div class="logo" onclick="mostraSezione('home')">SafeEat PRO 🍽️</div>
+        <div class="nav-links">
+            <a id="link-chi-siamo" onclick="mostraSezione('chi-siamo')">Chi Siamo</a>
+            <a id="link-aiuto" onclick="mostraSezione('aiuto')">Aiuto</a>
+            <a id="link-contatti" onclick="mostraSezione('contatti')">Contatti</a>
+        </div>
+    </nav>
+
+    <div class="main-container">
+
+        <div id="sezione-home" class="page-section active-section">
+            <div class="search-area">
+                <div class="search-panel">
+                    <input type="text" id="localeInput" oninput="mostraSuggerimenti()" placeholder="Scrivi il nome del ristorante (es. Pizzeria)..." autocomplete="off">
+                    <button class="btn-gps" onclick="attivaGPS()">📍</button>
+                </div>
+                <div id="suggestionsBox" class="suggestions-box"></div>
+            </div>
+            
+            <div id="map"></div>
+
+            <div class="menu-box" id="menuBox">
+                <h3 id="nomeRistorante" style="font-size: 1.4rem;">Nome Ristorante</h3>
+                <div class="filter-container-dark">
+                    <p>Segnala le tue allergie (Filtro Multiplo):</p>
+                    <div class="checkbox-grid">
+                        <label class="checkbox-label"><input type="checkbox" value="glutine" class="allergia-check" onchange="eseguiFiltroMultiplo()"> Glutine</label>
+                        <label class="checkbox-label"><input type="checkbox" value="lattosio" class="allergia-check" onchange="eseguiFiltroMultiplo()"> Lattosio</label>
+                        <label class="checkbox-label"><input type="checkbox" value="uova" class="allergia-check" onchange="eseguiFiltroMultiplo()"> Uova</label>
+                        <label class="checkbox-label"><input type="checkbox" value="crostacei" class="allergia-check" onchange="eseguiFiltroMultiplo()"> Crostacei</label>
+                    </div>
+                </div>
+                <div id="contenitorePiatti"></div>
+            </div>
+        </div>
+
+        <div id="sezione-chi-siamo" class="page-section">
+            <div class="info-card">
+                <h2>Chi Siamo</h2>
+                <p>SafeEat permette di mappare i locali e filtrare i menu per mangiare in totale sicurezza.</p>
+            </div>
+        </div>
+
+        <div id="sezione-aiuto" class="page-section">
+            <div class="info-card">
+                <h2>Aiuto & Supporto</h2>
+                <p>Scrivi le prime lettere del locale nella barra di ricerca e seleziona il suggerimento per visualizzarlo all'istante sulla mappa.</p>
+            </div>
+        </div>
+
+        <div id="sezione-contatti" class="page-section">
+            <div class="info-card">
+                <h2>Contattaci</h2>
+                <p>Hai riscontrato problemi o vuoi registrare la tua attività?</p>
+                <p style="margin-top: 10px;">📩 Email: commerciale@safeeat.com</p>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        // DATABASE DEI LOCALI
+        const databaseLocali = [
+            { nome: "Pizzeria Romana Pro 🍕", lat: 41.8930, lng: 12.4930, id: "loc_1", menu: [
+                { nome: "Pizza Margherita", prezzo: "8.00€", allergeni: ["glutine", "lattosio"] },
+                { nome: "Pizza Marinara (Vegana)", prezzo: "6.50€", allergeni: ["glutine"] },
+                { nome: "Pizza Gluten-Free", prezzo: "10.00€", allergeni: ["lattosio"] },
+                { nome: "Patatine Fritte", prezzo: "4.00€", allergeni: [] }
+            ]},
+            { nome: "Hamburgheria Gourmet 🍔", lat: 41.8910, lng: 12.4990, id: "loc_2", menu: [
+                { nome: "Burger Super Combo", prezzo: "13.00€", allergeni: ["glutine", "uova", "lattosio"] },
+                { nome: "Cesar Salad Light", prezzo: "9.50€", allergeni: ["lattosio", "uova"] },
+                { nome: "Insalata di Gamberi", prezzo: "12.00€", allergeni: ["crostacei"] }
+            ]}
+        ];
+
+        // INIZIALIZZAZIONE MAPPA
+        const map = L.map('map').setView([41.8930, 12.4930], 14);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+        let ristoranteSelezionato = null;
+        let gpsMarker = null;
+        let listaMarkerLocali = {};
+
+        // Creazione dei marker stabili
+        databaseLocali.forEach(locale => {
+            const m = L.marker([locale.lat, locale.lng]).addTo(map);
+            m.bindPopup(`<b>${locale.nome}</b><br>Selezionato.`);
+            m.on('click', () => apriMenuRistorante(locale));
+            listaMarkerLocali[locale.id] = m;
+        });
+
+        // Attivazione GPS automatica iniziale
+        window.onload = function() {
+            attivaGPS(true);
+        };
+
+        // GESTIONE CORRETTA DELLE PAGINE (Risolve il bug del blocco "Chi siamo")
+        function mostraSezione(idSezione) {
+            // Rimuovi la visibilità da tutte le sezioni
+            document.querySelectorAll('.page-section').forEach(sec => {
+                sec.classList.remove('active-section');
+            });
+            
+            // Mostra solo la sezione richiesta
+            document.getElementById('sezione-' + idSezione).classList.add('active-section');
+            
+            // Se andiamo in una pagina diversa da home, chiudiamo il box dei suggerimenti per pulizia
+            if(idSezione !== 'home') {
+                document.getElementById('suggestionsBox').style.display = "none";
+            }
+        }
+
+        // --- SISTEMA DI AUTOCOMPLETAMENTO IN TEMPO REALE ---
+        function mostraSuggerimenti() {
+            const input = document.getElementById('localeInput');
+            const box = document.getElementById('suggestionsBox');
+            const testo = input.value.toLowerCase();
+
+            box.innerHTML = ""; // Svuota i vecchi suggerimenti
+
+            // Se l'utente non ha scritto nulla, nascondi il box e esci
+            if (testo.trim() === "") {
+                box.style.display = "none";
+                return;
+            }
+
+            // Filtra i locali che contengono la lettera o le lettere digitate
+            const localiFiltrati = databaseLocali.filter(l => l.nome.toLowerCase().includes(testo));
+
+            if (localiFiltrati.length > 0) {
+                box.style.display = "block"; // Mostra la tendina dei suggerimenti
+                
+                localiFiltrati.forEach(locale => {
+                    const elemento = document.createElement('div');
+                    elemento.className = "suggestion-item";
+                    elemento.innerText = locale.nome;
+                    
+                    // Se l'utente clicca sul suggerimento...
+                    elemento.onclick = function() {
+                        input.value = locale.nome; // Inserisce il nome intero nell'input
+                        box.style.display = "none"; // Nasconde i suggerimenti
+                        
+                        // Sposta la mappa e carica il menu automaticamente
+                        map.setView([locale.lat, locale.lng], 16);
+                        listaMarkerLocales[locale.id] ? listaMarkerLocali[locale.id].openPopup() : null;
+                        apriMenuRistorante(locale);
+                    };
+                    
+                    box.appendChild(elemento);
+                });
+            } else {
+                box.style.display = "none"; // Nessun match trovato
+            }
+        }
+
+        // Chiude la tendina dei suggerimenti se l'utente clicca in un punto qualsiasi fuori dalla ricerca
+        document.addEventListener('click', function(e) {
+            if (e.target.id !== 'localeInput') {
+                document.getElementById('suggestionsBox').style.display = "none";
+            }
+        });
+
+        // GEOLOCALIZZAZIONE
+        function attivaGPS(isStartup = false) {
+            if (!navigator.geolocation) return;
+            navigator.geolocation.getCurrentPosition((position) => {
+                const lat = position.coords.latitude;
+                const lng = position.coords.longitude;
+                map.setView([lat, lng], 14);
+
+                if (gpsMarker) map.removeLayer(gpsMarker);
+                gpsMarker = L.circle([lat, lng], { color: '#007bff', fillColor: '#007bff', fillOpacity: 0.4, radius: 40 }).addTo(map);
+
+                if(isStartup) {
+                    creaRistoranteSimulatoVicinoAlGPS(lat, lng);
+                }
+            });
+        }
+
+        function creaRistoranteSimulatoVicinoAlGPS(lat, lng) {
+            const localeFinto = {
+                nome: "Ristorante SafeEat Vicino a Te 🏪",
+                lat: lat + 0.003,
+                lng: lng + 0.003,
+                id: "loc_finto",
+                menu: [
+                    { nome: "Pasta al Pomodoro", prezzo: "7.00€", allergeni: ["glutine"] },
+                    { nome: "Mozzarella e Prosciutto", prezzo: "9.00€", allergeni: ["lattosio"] },
+                    { nome: "Bistecca ai Ferri", prezzo: "14.00€", allergeni: [] }
+                ]
+            };
+            databaseLocali.push(localeFinto);
+            const m = L.marker([localeFinto.lat, localeFinto.lng]).addTo(map);
+            m.bindPopup(`<b>${localeFinto.nome}</b>`);
+            m.on('click', () => apriMenuRistorante(localeFinto));
+            listaMarkerLocali[localeFinto.id] = m;
+        }
+
+        // APRI MENU
+        function apriMenuRistorante(locale) {
+            ristoranteSelezionato = locale;
+            document.getElementById('nomeRistorante').innerText = locale.nome;
+            document.querySelectorAll('.allergia-check').forEach(cb => cb.checked = false);
+            document.getElementById('menuBox').style.display = "block";
+            stampaPiatti(locale.menu);
+            document.getElementById('menuBox').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function stampaPiatti(lista) {
+            const container = document.getElementById('contenitorePiatti');
+            container.innerHTML = "";
+            if(lista.length === 0) {
+                container.innerHTML = "<p style='color:gray; padding:10px;'>Nessun piatto sicuro trovato.</p>";
+                return;
+            }
+            lista.forEach(p => {
+                const allTxt = p.allergeni.length > 0 ? "Contiene: " + p.allergeni.join(', ') : "Privo di allergeni comuni ✔️";
+                container.innerHTML += `
+                    <div class="piatto">
+                        <div class="piatto-header"><span>${p.nome}</span><span>${p.prezzo}</span></div>
+                        <div class="piatto-allergene">${allTxt}</div>
+                    </div>
+                `;
+            });
+        }
+
+        // FILTRO MULTIPLO
+        function eseguiFiltroMultiplo() {
+            if(!ristoranteSelezionato) return;
+            const caselleSelezionate = document.querySelectorAll('.allergia-check:checked');
+            const allergiesUtente = Array.from(caselleSelezionate).map(cb => cb.value);
+            const menuCompleto = ristoranteSelezionato.menu;
+
+            if(allergiesUtente.length === 0) {
+                stampaPiatti(menuCompleto);
+                return;
+            }
+
+            const piattiSicuri = menuCompleto.filter(piatto => {
+                const haUnAllergeneVietato = allergiesUtente.some(allergia => piatto.allergeni.includes(allergia));
+                return !haUnAllergeneVietato;
+            });
+            stampaPiatti(piattiSicuri);
+        }
+    </script>
+</body>
+</html>
